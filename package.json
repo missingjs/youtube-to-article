@@ -16,6 +16,7 @@
     "typecheck": "pnpm cf:typegen && tsc -p src/tsconfig.json && tsc -p server/tsconfig.json && tsc -p tests/tsconfig.json && tsc -p tsconfig.tools.json",
     "test": "pnpm build:web && vitest run",
     "test:watch": "pnpm build:web && vitest",
+    "verify:live": "node scripts/verify-live.mjs",
     "build:web": "vite build",
     "build": "pnpm typecheck && pnpm build:web && wrangler deploy --dry-run --outdir dist/worker",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",

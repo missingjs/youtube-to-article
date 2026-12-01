@@ -78,7 +78,7 @@ export function createSupadataClient(options: {
       return await withDeadline(Date.now() + (options.timeoutMs ?? 120_000), async signal => {
         async function request(path: string) {
           const response = await requestFetch(`https://api.supadata.ai/v1${path}`, {
-            headers: { 'x-api-key': options.apiKey! }, signal, redirect: 'error',
+            headers: { 'x-api-key': options.apiKey! }, signal, redirect: 'manual',
           });
           signal.throwIfAborted();
           if (response.status === 206) {

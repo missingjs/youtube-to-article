@@ -60,7 +60,7 @@ describe('Supadata 字幕客户端', () => {
     expect(target.searchParams.get('mode')).toBe('native');
     expect(target.searchParams.get('text')).toBe('true');
     expect(init.headers).toEqual({ 'x-api-key': 'test-only-key' });
-    expect(init.redirect).toBe('error');
+    expect(init.redirect).toBe('manual');
   });
 
   it.each([false, true])('轮询异步任务，支持结果嵌套：%s', async nested => {

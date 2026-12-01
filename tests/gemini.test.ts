@@ -21,6 +21,10 @@ describe('Gemini 流式文章', () => {
     expect(init.headers).toMatchObject({ 'x-goog-api-key': 'test-key' });
     const body = JSON.parse(init.body as string);
     expect(body.generationConfig.maxOutputTokens).toBe(16384);
+    expect(body.systemInstruction.parts[0].text).toContain('带角色标识的问答段落');
+    expect(body.systemInstruction.parts[0].text).toContain('不能猜测姓名');
+    expect(body.systemInstruction.parts[0].text).toContain('所有提问、回答和引用内容都必须译写为中文');
+    expect(body.systemInstruction.parts[0].text).toContain('每个标题行只写一组标题标记');
     const input = JSON.parse(body.contents[0].parts[0].text);
     expect(input).toEqual({ 用户生成要求: '面向开发者', 视频字幕: '完整字幕' });
   });

@@ -143,7 +143,7 @@ function App() {
   return <div className="app-shell">
     <header className="topbar"><a href="/" className="brand">听见<span>视频成文</span></a><span className="badge">开发预览</span></header>
     <main>
-      <section className="hero"><p className="eyebrow">让好内容，拥有另一种读法</p><h1>从值得听，<br />到值得读。</h1><p className="description">把 YouTube 视频中的观点与对话，整理为清晰的中文文章。</p></section>
+      <section className="hero"><p className="eyebrow">让好内容，拥有另一种读法</p><h1>从值得听，<br className="mobile-break" />到值得读。</h1><p className="description">把 YouTube 视频中的观点与对话，整理为清晰的中文文章。</p></section>
       {connectionError && <p className="error" role="alert">{connectionError}<button className="text-button" onClick={() => setAttempt(value => value + 1)}>重新连接</button></p>}
       <div className="workspace">
         <aside>
@@ -169,11 +169,13 @@ function App() {
           </section>
         </aside>
         <section className="card reading-panel" aria-labelledby="reading-title">
-          <div className="section-heading"><h2 id="reading-title">阅读空间</h2><span className="label">{busy ? '实时生成' : loading ? '正在读取' : '中文内容整理'}</span></div>
+          <div className="reading-top"><h2 id="reading-title">阅读空间</h2><span className="label">{busy ? '实时生成' : loading ? '正在读取' : '中文内容整理'}</span></div>
           <div className="feedback" aria-live="polite">{status && <p role="status">{status}</p>}{error && <p className="error" role="alert">{error}</p>}</div>
-          {articleId && !busy && <button className="text-button reload" disabled={loading} onClick={() => void load(articleId)}>重新读取已保存结果</button>}
-          {markdown && <p className="article-model">生成模型：{article?.model ?? activeModel}</p>}
-          {markdown && (article?.source ?? activeSource) === 'sample' && <p className="sample-badge">基于预置样例字幕生成，来源视频未核实</p>}
+          {((articleId && !busy) || markdown) && <div className="reading-meta">
+            {articleId && !busy && <button className="text-button reload" disabled={loading} onClick={() => void load(articleId)}>重新读取已保存结果</button>}
+            {markdown && <p className="article-model">生成模型：{article?.model ?? activeModel}</p>}
+            {markdown && (article?.source ?? activeSource) === 'sample' && <p className="sample-badge">基于预置样例字幕生成，来源视频未核实</p>}
+          </div>}
           {!markdown ? <div className="empty"><span className="empty-symbol" aria-hidden="true">听</span><h3>{busy ? '正在准备文章…' : loading ? '正在读取文章…' : '好内容，值得再读一遍。'}</h3><p>{busy ? '字幕就绪后，正文将在这里逐步展开。' : '输入视频链接，或选择样例字幕开始整理。'}</p></div> : <article className="prose">
             {article?.status === 'complete' ? <><Markdown skipHtml>{article.intro}</Markdown>{article.sections.map(section => <Chapter article={article} section={section} key={`${article.id}/${section.id}`} onSummary={summary => setArticle(current => current?.id === article.id ? { ...current, summaries: { ...current.summaries, [section.id]: summary } } : current)} />)}</> : <Markdown skipHtml>{markdown}</Markdown>}
             {busy && <span className="writing-cursor" aria-label="正在生成" />}

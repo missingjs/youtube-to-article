@@ -1,6 +1,6 @@
 # YouTube 视频成文：Workers 版本设计
 
-版本：0.1 · 日期：2026-12-01 · 状态：开发设计，尚未实现或部署验证。
+版本：0.1 · 日期：2026-12-01 · 状态：字幕、文章流式生成与保存、页面和历史读取已实现，章节总结待开发，尚未部署验证。
 
 本文依据 [requirements.txt](requirements.txt)，描述部署到 Cloudflare Workers 的系统架构、数据模型、业务流程和运行边界。需求文档中的未决产品策略仍保持未决，本文给出相应实施建议，不代表已获产品确认。
 
@@ -76,7 +76,7 @@ wrangler.jsonc
 
 ## 4. 静态资源与环境配置
 
-Vite 生成 `dist/`，Wrangler 将其作为静态资源发布。配置 `/api/*` 优先进入 Worker，其他资源由 Static Assets 提供；未知 API 必须返回 JSON 404，不能回退到页面。文章地址使用 `/?article=<id>`，刷新可直接打开同一网页。[Worker 路由](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/)、[SPA 路由](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/)
+Vite 生成 `dist/client/`，Wrangler 将其作为静态资源发布；Worker dry run 产物输出到独立的 `dist/worker/`，避免服务端代码成为静态资源。配置 `/api` 和 `/api/*` 优先进入 Worker，其他资源由 Static Assets 提供；未知 API 必须返回 JSON 404，不能回退到页面。文章地址使用 `/?article=<id>`，刷新可直接打开同一网页。[Worker 路由](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/)、[SPA 路由](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/)
 
 环境绑定：
 
@@ -99,7 +99,7 @@ Vite 生成 `dist/`，Wrangler 将其作为静态资源发布。配置 `/api/*` 
 | 表 | 主要字段 | 约束与用途 |
 | --- | --- | --- |
 | `transcripts` | `id`、`cache_key`、`source`、`video_url`、`content`、`created_at` | `cache_key` 唯一；真实视频使用规范化 URL，样例使用 `sample:<version>` |
-| `articles` | `id`、`transcript_id`、`source`、`url`、`requirements`、`model`、`prompt_version`、`title`、`markdown`、`status`、`error`、`created_at`、`updated_at`、`deadline_at` | 主键 id；按创建时间和 id 建历史索引；字幕尚未取得时引用可为空 |
+| `articles` | `id`、`transcript_id`、`source`、`url`、`requirements`、`model`、`prompt_version`、`title`、`markdown`、`status`、`error`、`created_at`、`updated_at`、`deadline_at`、`completion_token` | 主键 id；按创建时间和 id 建历史索引；字幕尚未取得时引用可为空；完成标识阻止迟到任务插入章节 |
 | `sections` | `article_id`、`id`、`position`、`title`、`markdown` | 主键 `(article_id, id)`，顺序唯一；文章完成后不可变 |
 | `summaries` | `article_id`、`section_id`、`who`、`what`、`when_text`、`where_text`、`why`、`how`、`model`、`prompt_version`、`created_at` | 主键 `(article_id, section_id)`，关联有效章节 |
 | `jobs` | `kind`、`resource_key`、`owner_token`、`deadline_at` | 主键 `(kind, resource_key)`；仅协调字幕和总结的进行中任务 |
@@ -121,6 +121,7 @@ SQL 全部使用 prepare/bind。完成文章时用 `DB.batch()` 原子保存章�
 | 方法与路径 | 输入 | 输出 |
 | --- | --- | --- |
 | `GET /api/health` | 无 | `{ ok: true }`，不返回配置和密钥 |
+| `GET /api/models` | 无 | 允许的模型目录及当前默认值 |
 | `GET /api/articles` | 无 | 最近 30 条标题、来源、状态、时间、标识等元数据 |
 | `GET /api/articles/:id` | 文章 ID | 公开 Article DTO，含章节及已保存总结 |
 | `POST /api/articles` | `{ url?, source?, requirements?, model? }` | 校验成功后 SSE |

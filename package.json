@@ -1,0 +1,42 @@
+{
+  "name": "youtube-to-article",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm db:migrate:local && pnpm build:web && node scripts/dev.mjs",
+    "dev:web": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "dev:worker": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "preview": "pnpm db:migrate:local && pnpm build && pnpm dev:worker",
+    "cf:typegen": "wrangler types server/worker-configuration.d.ts",
+    "typecheck": "pnpm cf:typegen && tsc -p src/tsconfig.json && tsc -p server/tsconfig.json && tsc -p tests/tsconfig.json && tsc -p tsconfig.tools.json",
+    "test": "pnpm build:web && vitest run",
+    "test:watch": "pnpm build:web && vitest",
+    "build:web": "vite build",
+    "build": "pnpm typecheck && pnpm build:web && wrangler deploy --dry-run --outdir dist/worker",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "deploy": "pnpm build && wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^4.10.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-markdown": "^10.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.0.4",
+    "wrangler": "^4.169.1"
+  }
+}

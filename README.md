@@ -1,1 +1,126 @@
-# youtube-to-article
+# 听见 · 视频成文
+
+将带字幕的 YouTube 视频整理为中文分章文章，并提供章节级 5W1H 总结。
+
+当前已完成字幕获取与缓存、中文文章流式生成、分章排版、生成要求和模型选择、停止生成、文章保存及历史读取。章节级 5W1H 总结尚未实现，当前仍为本地开发版本。
+
+## 本地启动
+
+需要 Node.js 24+ 和 pnpm 12.18.0。本地启动和自动测试不需要 Cloudflare 登录；真实文章生成需要 Gemini 密钥，真实视频还需要 Supadata 密钥。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+`pnpm dev` 自动应用本地数据库迁移、构建初始静态资源，然后启动：
+
+- 页面：<http://127.0.0.1:5173>，支持 Vite 热更新。
+- Worker：<http://127.0.0.1:8787>，支持服务端代码更新。
+
+页面的 `/api` 请求代理到 Worker。连接成功后可填写生成表单，数据库未就绪时显示错误并提供重试。未配置 Gemini 密钥时仍可查看页面和历史，但提交生成会返回服务未配置的提示。
+
+要进行真实联调，将 `.dev.vars.example` 复制为 `.dev.vars`，填写 `GEMINI_API_KEY`；使用真实视频时同时填写 `SUPADATA_API_KEY`，然后重新启动开发服务。选择“样例字幕”可跳过字幕服务，但文章仍由 Gemini 真实生成并消耗相应额度。
+
+点击“生成文章”后正文会逐步显示；完成后文章地址为 `/?article=<id>`，可刷新或从最近结果重新打开。停止或失败后，已收到正文保留供参考，可点击“重新读取已保存结果”核对服务端状态。切换表单模型只影响下一次生成。
+
+按 Ctrl+C 停止开发服务。默认仅监听回环地址；端口 5173 和 8787 需要空闲。本地 D1 数据保存在 `.wrangler/state/`，重启会保留，与测试数据库和远程数据库分离。
+
+如果只想检查构建后的同源页面与 API：
+
+```bash
+pnpm preview
+```
+
+随后访问 <http://127.0.0.1:8787>。此模式先构建，再由 Wrangler 提供页面和 API，不使用 Vite 代理。
+
+## 检查与测试
+
+```bash
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+- `typecheck`：根据 Wrangler 配置生成运行时和 binding 类型，分别检查前端、Worker、测试及工具配置。
+- `test`：构建测试所需静态资源，在本地 Workers 运行时应用实际 SQL 迁移，验证字幕、租约、真实增量转发、文章保存与读取、取消、超时、迟到写入隔离、数据库约束和批处理回滚。还包含 SSE 解码与浏览器请求逻辑测试。每项测试重置隔离数据库，不修改开发数据，不调用外部服务。
+- `build`：类型检查、页面构建和 Worker 部署 dry run；不实际部署，也不上传静态资源。
+- `test:watch`：持续运行测试。
+
+构建输出分为 `dist/client/`（公开静态资源）和 `dist/worker/`（Worker dry run 产物）。生成的类型文件 `server/worker-configuration.d.ts` 不提交，运行 `typecheck` 时自动生成。
+
+Wrangler 和测试运行时需要监听本地端口。在限制网络监听的沙箱中运行这些命令，需要允许本地运行时启动。
+
+## 当前接口
+
+| 接口 | 行为 |
+| --- | --- |
+| `GET /api/health` | 查询 D1 的业务表，成功返回 `{ "ok": true }`；数据库或迁移未就绪返回 503 |
+| `GET /api/articles` | 返回最近 30 条结果的元数据；新数据库返回 `[]` |
+| `GET /api/models` | 返回允许的模型目录及配置的默认值，不返回密钥 |
+| `POST /api/articles` | 输入来源、链接、可选生成要求和模型；以 SSE 返回 created/status/delta/done/error |
+| `GET /api/articles/:id` | 读取正文、生成设置、章节和状态，不返回原始字幕 |
+| 未实现的 `/api` 路径 | 返回 JSON 404，不回退到 HTML 页面 |
+
+API 响应使用 `Cache-Control: no-store`。健康检查只读数据库，不为探测创建业务数据；D1 写入通过迁移和集成测试验证。
+
+## 数据库与配置
+
+数据库包含 `transcripts`、`articles`、`sections`、`summaries` 和 `jobs` 五张业务表。SQL 文件位于 `migrations/`；本地迁移可独立执行：
+
+```bash
+pnpm db:migrate:local
+```
+
+`wrangler.jsonc` 使用全零数据库 ID 作为本地占位值，不能直接用于远程部署。不要将本地 binding 改为 `remote: true` 来运行日常测试。
+
+真实服务联调时，将 `.dev.vars.example` 复制为 `.dev.vars` 并填写需要的密钥。该文件已被忽略；密钥不放入 `VITE_*` 变量，不进入浏览器构建产物。
+
+## 字幕服务
+
+字幕模块由文章生成接口调用，不提供单独的公网字幕接口，也不向浏览器返回原始字幕：
+
+- `server/content.ts`：校验受支持的 YouTube 视频链接，转换为规范 URL，去掉时间、播放列表等无关参数。
+- `server/transcript.ts`：调用 Supadata，明确使用 `mode=native` 获取已有字幕，支持即时结果与异步任务轮询，不自动进行语音识别。[Supadata 接口说明](https://docs.supadata.ai/get-transcript)
+- `server/transcript-cache.ts`：真实字幕按规范 URL 持久缓存，成功后跨请求复用；样例使用独立版本键。真实请求失败不会替换成样例。
+- `server/jobs.ts`：通过 D1 租约协调独立 Worker 请求，避免正常并发重复获取；过期任务不能写入缓存或删除新任务的租约。
+- `shared/timeout.ts`：提供独立截止等待，即使依赖忽略中止信号，也会结束本次等待。
+
+字幕最多 40 万字符，获取阶段总计最多 120 秒，轮询间隔约 3 秒。成功字幕先保存，后续文章生成失败不会使它丢失；失败和空字幕不作为成功缓存，下一次请求可以重试。
+
+调用者取消只结束自己的等待。共享任务通过 `waitUntil` 注册，断连后的持续执行仍受平台生命周期限制；其他等待者可读取成功结果，或得到明确的可重试失败。租约减少重复调用，但不保证外部服务严格只调用一次。
+
+预置样例位于 `fixtures/transcript.json`，包含歌曲字幕，来源视频未核实，仅用于稳定链路演示；访谈文章质量应另用真实视频验收。样例及自动测试不需要 Supadata 密钥，也不消耗真实 API 额度。
+
+## 文章生成与保存
+
+`server/gemini.ts` 调用 Gemini 的 `streamGenerateContent?alt=sse`，将系统内容约束、用户要求和字幕分开组织，过滤思考内容并校验正常结束标识，不自动重试或切换模型。[Gemini 生成接口](https://ai.google.dev/api/generate-content)
+
+`server/articles.ts` 在字幕就绪后转发正文增量，约每 5 秒保存一次检查点，完成后通过 D1 事务一起保存最终正文与章节。失败时尽力保存已收到正文；实例强制终止时，最后一个检查点窗口可能丢失。文章总流程最多等待 300 秒，包含字幕等待；浏览器使用 315 秒兜底。
+
+文章输出预算为 16384 tokens，另设正文 1,500,000 UTF-8 字节及文章行约 1,900,000 字节的存储预算，超出时报错，不将截断结果标为成功。没有有效标题、章节正文或模型正常结束标识的结果也标为失败。
+
+完成写入使用独立标识和状态条件，迟到的完成、检查点及失败请求不能覆盖终态。读取列表和详情时收敛过期文章，另有每 5 分钟定时清理兜底；清理不会自动重试任务。
+
+本地开发不会自动按时间触发定时任务；读取时的过期收敛仍然有效，定时处理器另由自动测试覆盖。
+
+模型目录固定为当前配置的 3.x Flash / Flash Lite 型号，默认 `gemini-3.5-flash-lite`；目录不保证目标账号具有相应权限或额度，正式部署前需要逐一验证。可用 `.dev.vars` 中的 `GEMINI_MODEL` 配置允许目录内的默认值，实际选择随文章保存。
+
+本阶段已通过替身上游和真实本地 D1 的自动测试，尚未调用真实 Gemini / Supadata 服务，也尚未完成浏览器交互、内容质量或公网验收。
+
+## 部署准备
+
+当前尚未部署。准备远程环境时：
+
+1. 执行 `pnpm exec wrangler login`，并创建专用 D1 数据库：`pnpm exec wrangler d1 create youtube-to-article`。
+2. 将返回的真实数据库 ID 填入 `wrangler.jsonc`。
+3. 使用 `pnpm db:migrate:remote` 应用远程迁移。
+4. 接入外部服务后，通过 `pnpm exec wrangler secret put GEMINI_API_KEY` 和 `pnpm exec wrangler secret put SUPADATA_API_KEY` 配置服务端密钥。
+5. 完成业务功能、访问范围与额度保护后，执行 `pnpm deploy` 并开展公网验收。
+
+远程迁移和部署是显式操作，不包含在本地启动、测试或构建中。
+
+## 文档
+
+- [功能需求](docs/requirements.txt)
+- [系统设计](docs/design.md)

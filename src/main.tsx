@@ -6,6 +6,7 @@ import type { Article, ArticleListItem, TranscriptSource } from '../shared/types
 import { defaultGeminiModel, geminiModels } from '../shared/model-options';
 import { readJSON, requestArticle } from './article-request';
 import './style.css';
+import { Chapter } from './components/Chapter';
 
 function App() {
   const [source, setSource] = useState<TranscriptSource>('youtube');
@@ -156,7 +157,7 @@ function App() {
               </div>
               {source === 'youtube' ? <label className="field">视频链接<input type="url" required value={url} onChange={event => setUrl(event.target.value)} placeholder="https://www.youtube.com/watch?v=…" /></label> : <p className="hint">使用预置歌曲字幕，来源视频未核实。文章仍由 Gemini 真实生成。</p>}
               <label className="field">Gemini 模型<select value={model} onChange={event => setModel(event.target.value)}>{models.map(model => <option key={model} value={model}>{model}</option>)}</select></label>
-              <p className="hint">用于新文章。型号可用性与额度取决于服务账号。</p>
+              <p className="hint">用于新文章及其章节总结。型号可用性与额度取决于服务账号。</p>
               <label className="field">生成要求 <span className="optional">可选</span><textarea rows={5} maxLength={4000} value={requirements} onChange={event => setRequirements(event.target.value)} placeholder="描述任务、风格、读者和篇幅要求…" /></label>
               <button className="primary" type="submit">{!ready ? '等待服务连接…' : busy ? '正在生成…' : '生成文章'}</button>
             </fieldset>
@@ -174,7 +175,7 @@ function App() {
           {markdown && <p className="article-model">生成模型：{article?.model ?? activeModel}</p>}
           {markdown && (article?.source ?? activeSource) === 'sample' && <p className="sample-badge">基于预置样例字幕生成，来源视频未核实</p>}
           {!markdown ? <div className="empty"><span className="empty-symbol" aria-hidden="true">听</span><h3>{busy ? '正在准备文章…' : loading ? '正在读取文章…' : '好内容，值得再读一遍。'}</h3><p>{busy ? '字幕就绪后，正文将在这里逐步展开。' : '输入视频链接，或选择样例字幕开始整理。'}</p></div> : <article className="prose">
-            {article?.status === 'complete' ? <><Markdown skipHtml>{article.intro}</Markdown>{article.sections.map(section => <section className="chapter" key={`${article.id}/${section.id}`}><h2>{section.title}</h2><Markdown skipHtml>{section.markdown}</Markdown></section>)}</> : <Markdown skipHtml>{markdown}</Markdown>}
+            {article?.status === 'complete' ? <><Markdown skipHtml>{article.intro}</Markdown>{article.sections.map(section => <Chapter article={article} section={section} key={`${article.id}/${section.id}`} onSummary={summary => setArticle(current => current?.id === article.id ? { ...current, summaries: { ...current.summaries, [section.id]: summary } } : current)} />)}</> : <Markdown skipHtml>{markdown}</Markdown>}
             {busy && <span className="writing-cursor" aria-label="正在生成" />}
           </article>}
         </section>

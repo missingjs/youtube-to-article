@@ -5,3 +5,4 @@ export const geminiModels = [
 ] as const;
 export const defaultGeminiModel = 'gemini-3.5-flash-lite';
 export const articlePromptVersion = 'article-v1';
+export const summaryPromptVersion = 'summary-v1';

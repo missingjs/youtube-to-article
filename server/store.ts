@@ -3,6 +3,7 @@ import type { TranscriptSource } from '../shared/types';
 import type { Lease } from './jobs';
 import { databaseNow } from './jobs';
 import { articlePromptVersion } from '../shared/model-options';
+import { summaryPromptVersion } from '../shared/model-options';
 import { articleTitle, parseArticle } from './content';
 
 export type TranscriptRecord = {
@@ -16,6 +17,34 @@ export type TranscriptRecord = {
 
 export function createStore(db: D1Database) {
   return {
+    async getArticleTranscript(id: string): Promise<string | null> {
+      const row = await db.prepare(`
+        SELECT t.content FROM articles a JOIN transcripts t ON t.id = a.transcript_id
+        WHERE a.id = ? AND a.status = 'complete'
+      `).bind(id).first<{ content: string }>();
+      return row?.content ?? null;
+    },
+    async getSummary(articleId: string, sectionId: string): Promise<Summary | null> {
+      return db.prepare(`
+        SELECT who AS Who, what AS What, when_text AS "When", where_text AS "Where", why AS Why, how AS How
+        FROM summaries WHERE article_id = ? AND section_id = ?
+      `).bind(articleId, sectionId).first<Summary>();
+    },
+    async saveSummary(articleId: string, sectionId: string, summary: Summary, model: string, lease: Lease): Promise<boolean> {
+      const result = await db.prepare(`
+        INSERT INTO summaries (article_id, section_id, who, what, when_text, where_text, why, how, model, prompt_version, created_at)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE EXISTS (
+          SELECT 1 FROM jobs WHERE kind = 'summary' AND resource_key = ?
+            AND owner_token = ? AND deadline_at > ${databaseNow}
+        ) AND EXISTS (
+          SELECT 1 FROM articles a JOIN sections s ON s.article_id = a.id
+          WHERE a.id = ? AND s.id = ? AND a.status = 'complete' AND a.model = ?
+        ) ON CONFLICT (article_id, section_id) DO NOTHING
+      `).bind(articleId, sectionId, summary.Who, summary.What, summary.When, summary.Where, summary.Why, summary.How,
+        model, summaryPromptVersion, new Date().toISOString(), lease.key, lease.owner, articleId, sectionId, model).run();
+      return result.meta.changes === 1;
+    },
     async createArticle(id: string, input: ArticleInput, deadlineAt: number): Promise<void> {
       const now = new Date().toISOString();
       await db.prepare(`

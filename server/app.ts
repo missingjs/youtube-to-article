@@ -7,11 +7,13 @@ import { parseArticleInput } from './content';
 import { resolveModel } from './config';
 import type { Bindings } from './config';
 import { geminiModels } from '../shared/model-options';
-import { createArticleGenerator } from './gemini';
-import type { ArticleGenerator } from './gemini';
+import { createArticleGenerator, createSummaryGenerator } from './gemini';
+import type { ArticleGenerator, SummaryGenerator } from './gemini';
 import { createSupadataClient } from './transcript';
 import type { TranscriptProvider } from './transcript';
 import { generateAndSaveArticle } from './articles';
+import { summarizeSection } from './summaries';
+import type { SummaryLog } from './summaries';
 
 export function createApp(options: {
   generateArticle?: ArticleGenerator;
@@ -19,6 +21,10 @@ export function createApp(options: {
   articleTimeoutMs?: number;
   checkpointMs?: number;
   maxOutputBytes?: number;
+  generateSummary?: SummaryGenerator;
+  summaryTimeoutMs?: number;
+  summaryPollMs?: number;
+  logSummary?: (entry: SummaryLog) => void;
 } = {}) {
   const app = new Hono<{ Bindings: Bindings }>();
 
@@ -95,6 +101,17 @@ export function createApp(options: {
     });
     response.headers.set('Cache-Control', 'no-store');
     return response;
+  });
+
+  app.post('/api/articles/:id/sections/:sectionId/summary', async c => {
+    if ((await c.req.text()).trim()) return c.json({ error: '章节总结只接受文章和章节标识，请勿提交正文。' }, 400);
+    const summary = await summarizeSection({
+      db: c.env.DB, articleId: c.req.param('id'), sectionId: c.req.param('sectionId'),
+      generate: options.generateSummary ?? createSummaryGenerator({ apiKey: c.env.GEMINI_API_KEY }),
+      waitUntil: task => c.executionCtx.waitUntil(task), signal: c.req.raw.signal,
+      timeoutMs: options.summaryTimeoutMs, pollMs: options.summaryPollMs, log: options.logSummary,
+    });
+    return c.json(summary);
   });
 
   app.all('/api/*', (c) => c.json({ error: '接口不存在。' }, 404));

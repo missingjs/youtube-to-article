@@ -39,6 +39,12 @@ footer { padding: 34px 0; text-align: center; font-size: 14px; color: #536d77; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { font-size: 14px; margin-bottom: 12px; color: #526973; }
 .input-card { padding: 24px; }
+.demo-access { padding: 0 5px 20px; }
+.demo-access .field { margin-top: 0; }
+.demo-access .hint { margin: 10px 0; }
+.access-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: #195c61; }
+.access-button { margin-top: 12px; width: 100%; }
+.demo-access input { width: 100%; box-sizing: border-box; }
 .input-card h2 { margin-top: 0; margin-bottom: 24px; }
 .source-picker { display: flex; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
 .source-picker label { display: flex; align-items: center; gap: 7px; font-size: 14px; cursor: pointer; }

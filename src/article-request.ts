@@ -1,5 +1,6 @@
 import type { ArticleInput, StreamEvent } from '../shared/types';
 import { readSSE } from '../shared/sse';
+import { authorizedFetch } from './access';
 
 export async function readJSON<T>(response: Response): Promise<T> {
   let data: T & { error?: string };
@@ -9,7 +10,7 @@ export async function readJSON<T>(response: Response): Promise<T> {
   return data;
 }
 
-export async function* requestArticle(input: ArticleInput, signal: AbortSignal, requestFetch = fetch): AsyncGenerator<StreamEvent> {
+export async function* requestArticle(input: ArticleInput, signal: AbortSignal, requestFetch = authorizedFetch): AsyncGenerator<StreamEvent> {
   const response = await requestFetch('/api/articles', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal,
   });

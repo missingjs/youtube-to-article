@@ -1,12 +1,14 @@
-import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
+import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import Markdown from 'react-markdown';
-import type { Article, ArticleListItem, TranscriptSource } from '../shared/types';
+import type { AccessPolicy, Article, ArticleListItem, TranscriptSource } from '../shared/types';
 import { defaultGeminiModel, geminiModels } from '../shared/model-options';
 import { readJSON, requestArticle } from './article-request';
 import './style.css';
 import { Chapter } from './components/Chapter';
+import { DemoAccess } from './components/DemoAccess';
+import { hasAccessToken, subscribeAccess } from './access';
 
 function App() {
   const [source, setSource] = useState<TranscriptSource>('youtube');
@@ -15,6 +17,9 @@ function App() {
   const [model, setModel] = useState<string>(defaultGeminiModel);
   const [models, setModels] = useState<readonly string[]>(geminiModels);
   const [ready, setReady] = useState(false);
+  const [policy, setPolicy] = useState<AccessPolicy | null>(null);
+  const unlocked = useSyncExternalStore(subscribeAccess, hasAccessToken);
+  const canGenerate = unlocked && Boolean(policy?.configured && policy.generationEnabled);
   const [article, setArticle] = useState<Article | null>(null);
   const [articleId, setArticleId] = useState('');
   const [markdown, setMarkdown] = useState('');
@@ -76,8 +81,9 @@ function App() {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
         await readJSON(await fetch('/api/health', { signal }));
         const config = await readJSON<{ models: string[]; defaultModel: string }>(await fetch('/api/models', { signal }));
+        const access = await readJSON<AccessPolicy>(await fetch('/api/access', { signal }));
         if (controller.signal.aborted) return;
-        setModels(config.models); setModel(config.defaultModel); setReady(true);
+        setModels(config.models); setModel(config.defaultModel); setPolicy(access); setReady(true);
         await refreshHistory();
       } catch (error) {
         if (!controller.signal.aborted) setConnectionError(error instanceof Error ? error.message : '暂时无法连接服务。');
@@ -147,9 +153,10 @@ function App() {
       {connectionError && <p className="error" role="alert">{connectionError}<button className="text-button" onClick={() => setAttempt(value => value + 1)}>重新连接</button></p>}
       <div className="workspace">
         <aside>
+          <DemoAccess policy={policy} unlocked={unlocked} busy={busy} />
           <form className="card input-card" onSubmit={generate}>
             <h2>开始整理</h2>
-            <fieldset disabled={busy || !ready}>
+            <fieldset disabled={busy || !ready || !canGenerate}>
               <legend>字幕来源</legend>
               <div className="source-picker">
                 <label><input type="radio" name="source" checked={source === 'youtube'} onChange={() => setSource('youtube')} />YouTube 视频</label>
@@ -159,7 +166,7 @@ function App() {
               <label className="field">Gemini 模型<select value={model} onChange={event => setModel(event.target.value)}>{models.map(model => <option key={model} value={model}>{model}</option>)}</select></label>
               <p className="hint">用于新文章及其章节总结。型号可用性与额度取决于服务账号。</p>
               <label className="field">生成要求 <span className="optional">可选</span><textarea rows={5} maxLength={4000} value={requirements} onChange={event => setRequirements(event.target.value)} placeholder="描述任务、风格、读者和篇幅要求…" /></label>
-              <button className="primary" type="submit">{!ready ? '等待服务连接…' : busy ? '正在生成…' : '生成文章'}</button>
+              <button className="primary" type="submit">{!ready ? '等待服务连接…' : busy ? '正在生成…' : !canGenerate ? '解锁后生成' : '生成文章'}</button>
             </fieldset>
             {busy && <button className="stop" type="button" onClick={() => generation.current?.abort()}>停止生成</button>}
           </form>
@@ -177,7 +184,7 @@ function App() {
             {markdown && (article?.source ?? activeSource) === 'sample' && <p className="sample-badge">基于预置样例字幕生成，来源视频未核实</p>}
           </div>}
           {!markdown ? <div className="empty"><span className="empty-symbol" aria-hidden="true">听</span><h3>{busy ? '正在准备文章…' : loading ? '正在读取文章…' : '好内容，值得再读一遍。'}</h3><p>{busy ? '字幕就绪后，正文将在这里逐步展开。' : '输入视频链接，或选择样例字幕开始整理。'}</p></div> : <article className="prose">
-            {article?.status === 'complete' ? <><Markdown skipHtml>{article.intro}</Markdown>{article.sections.map(section => <Chapter article={article} section={section} key={`${article.id}/${section.id}`} onSummary={summary => setArticle(current => current?.id === article.id ? { ...current, summaries: { ...current.summaries, [section.id]: summary } } : current)} />)}</> : <Markdown skipHtml>{markdown}</Markdown>}
+            {article?.status === 'complete' ? <><Markdown skipHtml>{article.intro}</Markdown>{article.sections.map(section => <Chapter article={article} section={section} canGenerate={canGenerate} key={`${article.id}/${section.id}`} onSummary={summary => setArticle(current => current?.id === article.id ? { ...current, summaries: { ...current.summaries, [section.id]: summary } } : current)} />)}</> : <Markdown skipHtml>{markdown}</Markdown>}
             {busy && <span className="writing-cursor" aria-label="正在生成" />}
           </article>}
         </section>

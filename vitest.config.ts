@@ -9,6 +9,9 @@ export default defineConfig(async () => ({
       bindings: {
         TEST_MIGRATIONS: await readD1Migrations('./migrations'),
         GEMINI_API_KEY: '', SUPADATA_API_KEY: '', GEMINI_MODEL: 'gemini-3.5-flash-lite',
+        DEMO_PASSWORD: 'test-demo-password', GENERATION_ENABLED: 'true',
+        ARTICLE_RATE_LIMIT: '1000', SUMMARY_RATE_LIMIT: '1000', UNLOCK_RATE_LIMIT: '1000',
+        DAILY_ARTICLE_LIMIT: '1000', DAILY_SUMMARY_LIMIT: '1000',
       },
       outboundService: 'test-upstream',
       workers: [{

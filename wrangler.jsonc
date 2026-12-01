@@ -1,23 +1,44 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "youtube-to-article",
-  "main": "server/index.ts",
-  "compatibility_date": "2026-12-01",
-  "assets": {
-    "directory": "./dist/client",
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api", "/api/*"]
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "youtube-to-article",
-      // 仅供本地使用；部署前替换为实际创建的 D1 数据库 ID。
-      "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "migrations"
-    }
-  ],
-  "observability": { "enabled": true },
-  "triggers": { "crons": ["*/5 * * * *"] }
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "youtube-to-article",
+	"main": "server/index.ts",
+	"workers_dev": true,
+	"preview_urls": false,
+	"compatibility_date": "2026-12-01",
+	"vars": {
+		"GENERATION_ENABLED": "true",
+		"ARTICLE_RATE_LIMIT": "2",
+		"SUMMARY_RATE_LIMIT": "10",
+		"UNLOCK_RATE_LIMIT": "5",
+		"DAILY_ARTICLE_LIMIT": "20",
+		"DAILY_SUMMARY_LIMIT": "100"
+	},
+	"assets": {
+		"directory": "./dist/client",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api",
+			"/api/*"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "youtube-to-article",
+			// 日常开发使用本地 D1；远程数据库操作需显式指定 --remote。
+			"database_id": "296d06e9-e6e9-4a59-87ac-84739f31a19d",
+			// 固定本地标识，保留已有开发数据；不用于远程预览。
+			"preview_database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations"
+		}
+	],
+	"observability": {
+		"enabled": true
+	},
+	"triggers": {
+		"crons": [
+			"*/5 * * * *"
+		]
+	}
 }

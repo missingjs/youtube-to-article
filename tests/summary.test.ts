@@ -8,13 +8,14 @@ import { defaultGeminiModel } from '../shared/model-options';
 import { delay } from '../shared/timeout';
 import { createStore } from '../server/store';
 import { seedSummaryArticle, articleMarkdown, transcriptContent, summary } from './summary-fixture';
+import { demoHeaders } from './access-fixture';
 
 let contexts: ExecutionContext[];
 beforeEach(() => { contexts = []; });
 afterEach(async () => { await Promise.all(contexts.map(waitOnExecutionContext)); });
 function context() { const ctx = createExecutionContext(); contexts.push(ctx); return ctx; }
-function request(app: ReturnType<typeof createApp>, articleId = 'article', sectionId = 'section-1', body?: string) {
-  return app.fetch(new Request(`https://app.test/api/articles/${articleId}/sections/${sectionId}/summary`, { method: 'POST', body }), env, context());
+async function request(app: ReturnType<typeof createApp>, articleId = 'article', sectionId = 'section-1', body?: string) {
+  return app.fetch(new Request(`https://app.test/api/articles/${articleId}/sections/${sectionId}/summary`, { method: 'POST', body, headers: await demoHeaders() }), env, context());
 }
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
@@ -34,7 +35,7 @@ describe('章节总结接口', () => {
     });
     const log = vi.fn();
     const app = createApp({ generateSummary: generate, logSummary: log });
-    const response = await app.fetch(new Request('https://app.test/api/articles/article/sections/section-1/summary', { method: 'POST' }), {
+    const response = await app.fetch(new Request('https://app.test/api/articles/article/sections/section-1/summary', { method: 'POST', headers: await demoHeaders() }), {
       ...env, GEMINI_MODEL: 'gemini-3.8-flash',
     }, context());
     expect(response.status).toBe(200);

@@ -7,6 +7,7 @@ import type { StreamEvent } from '../shared/types';
 import { readSSE } from '../shared/sse';
 import { delay } from '../shared/timeout';
 import { defaultGeminiModel } from '../shared/model-options';
+import { demoHeaders } from './access-fixture';
 
 const first = '# 测试文章\n\n导语。\n\n## 第一章\n\n第一段。';
 const second = '\n\n## 第二章\n\n第二段。';
@@ -14,9 +15,9 @@ let ctx: ExecutionContext;
 beforeEach(() => { ctx = createExecutionContext(); });
 afterEach(async () => { await waitOnExecutionContext(ctx); });
 
-function post(app: ReturnType<typeof createApp>, input: unknown = { source: 'sample' }) {
+async function post(app: ReturnType<typeof createApp>, input: unknown = { source: 'sample' }) {
   return app.fetch(new Request('https://app.test/api/articles', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...await demoHeaders() }, body: JSON.stringify(input),
   }), env, ctx);
 }
 async function events(response: Response) {
@@ -164,7 +165,7 @@ describe('文章生成 API', () => {
   it('超大请求、非法 JSON、缺少模型密钥分别给出明确错误', async () => {
     const app = createApp();
     expect((await post(app, { source: 'sample', extra: 'a'.repeat(17000) })).status).toBe(413);
-    expect((await app.request('/api/articles', { method: 'POST', body: '{' }, env)).status).toBe(400);
+    expect((await app.request('/api/articles', { method: 'POST', body: '{', headers: await demoHeaders() }, env)).status).toBe(400);
     expect((await post(app)).status).toBe(503);
     expect((await app.request('/api/articles/missing', {}, env)).status).toBe(404);
   });

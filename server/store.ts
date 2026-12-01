@@ -120,6 +120,7 @@ export function createStore(db: D1Database) {
     },
     async cleanExpiredJobs(): Promise<void> {
       await db.prepare(`DELETE FROM jobs WHERE deadline_at <= ${databaseNow}`).run();
+      await db.prepare(`DELETE FROM usage_counters WHERE expires_at <= ${databaseNow}`).run();
     },
     async getTranscript(key: string): Promise<TranscriptRecord | null> {
       return db.prepare(`
@@ -147,6 +148,7 @@ export function createStore(db: D1Database) {
     async checkReady(): Promise<void> {
       // 同时验证 binding、数据库查询以及迁移后的业务表。
       await db.prepare('SELECT id, completion_token FROM articles LIMIT 1').all();
+      await db.prepare('SELECT count FROM usage_counters LIMIT 1').all();
     },
     async listArticles(): Promise<ArticleListItem[]> {
       const { results } = await db.prepare(`

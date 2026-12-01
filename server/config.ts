@@ -1,10 +1,17 @@
 import { defaultGeminiModel, geminiModels } from '../shared/model-options';
 import { ServiceError } from './errors';
 
-export type Bindings = Env & {
+export type Bindings = Pick<Env, 'DB' | 'ASSETS'> & {
   GEMINI_API_KEY?: string;
   SUPADATA_API_KEY?: string;
   GEMINI_MODEL?: string;
+  DEMO_PASSWORD?: string;
+  GENERATION_ENABLED?: string;
+  ARTICLE_RATE_LIMIT?: string;
+  SUMMARY_RATE_LIMIT?: string;
+  UNLOCK_RATE_LIMIT?: string;
+  DAILY_ARTICLE_LIMIT?: string;
+  DAILY_SUMMARY_LIMIT?: string;
 };
 
 export function resolveModel(explicit?: string, configured?: string): string {

@@ -2,13 +2,14 @@ import type { Summary } from '../shared/types';
 import { parseSummary } from '../shared/summary';
 import { readLimitedJSON } from '../shared/json';
 import { OperationTimeoutError, withDeadline } from '../shared/timeout';
+import { authorizedFetch } from './access';
 
 export async function requestSummary(articleId: string, sectionId: string, parent: AbortSignal, options: {
   fetch?: typeof fetch; timeoutMs?: number;
 } = {}): Promise<Summary> {
   try {
     return await withDeadline(Date.now() + (options.timeoutMs ?? 100_000), async signal => {
-      const response = await (options.fetch ?? fetch)(`/api/articles/${encodeURIComponent(articleId)}/sections/${encodeURIComponent(sectionId)}/summary`, {
+      const response = await (options.fetch ?? authorizedFetch)(`/api/articles/${encodeURIComponent(articleId)}/sections/${encodeURIComponent(sectionId)}/summary`, {
         method: 'POST', signal,
       });
       const data = await readLimitedJSON(response, signal);

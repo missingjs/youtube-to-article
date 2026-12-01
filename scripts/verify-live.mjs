@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { parseEnv } from 'node:util';
 import { readSSE } from '../shared/sse.ts';
 
-// 显式执行才调用真实服务；仅通过应用 API 操作，不读取或输出密钥。
+// 显式执行才调用真实服务；仅读取本地演示口令，不输出任何凭据。
 const args = process.argv.slice(2);
 const options = {};
 for (let i = 0; i < args.length; i++) {
@@ -13,16 +14,20 @@ for (let i = 0; i < args.length; i++) {
 }
 const origin = new URL(options['--base-url'] ?? 'http://127.0.0.1:8787');
 assert.ok(['http:', 'https:'].includes(origin.protocol) && !origin.username && !origin.password, '请提供无凭据的 HTTP(S) 应用地址。');
+assert.ok(options['--read-only'] || origin.protocol === 'https:' || ['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname), '生成验证必须使用 HTTPS 或本地回环地址。');
 const reportPath = new URL('../.wrangler/live-verification.json', import.meta.url);
 const report = { checkedAt: new Date().toISOString(), origin: origin.origin, status: 'running' };
 let selectedId = options['--article'];
+let token = '';
 
 async function saveReport() {
   await mkdir(new URL('../.wrangler/', import.meta.url), { recursive: true });
   await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
 }
 async function json(path, init = {}, timeoutMs = 10000) {
-  const response = await fetch(new URL(path, origin), { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  const headers = new Headers(init.headers);
+  if (token && init.method === 'POST') headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(new URL(path, origin), { ...init, headers, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
   const value = await response.json();
   if (!response.ok) throw new Error(value.error ?? `HTTP ${response.status}`);
   return value;
@@ -52,13 +57,21 @@ try {
   assert.ok(!options['--read-only'] || selectedId, '只读核对需要已有文章。');
   await json('/api/health');
   const models = await json('/api/models');
+  if (!options['--read-only']) {
+    let password = process.env.DEMO_PASSWORD;
+    if (!password) {
+      try { password = parseEnv(await readFile(new URL('../.dev.vars', import.meta.url), 'utf8')).DEMO_PASSWORD; } catch { /* 稍后给出配置提示。 */ }
+    }
+    assert.ok(password, '请在本地 .dev.vars 或环境变量中设置 DEMO_PASSWORD，不要把口令放在命令行参数里。');
+    token = (await json('/api/access/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })).token;
+  }
   let generated;
   if (!selectedId) {
     console.log('开始真实生成：会消耗 Gemini 额度；真实视频还可能消耗 Supadata 额度。');
     const started = Date.now();
     const signal = AbortSignal.timeout(315000);
     const response = await fetch(new URL('/api/articles', origin), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+      method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, signal,
       body: JSON.stringify({
         source: options['--sample'] ? 'sample' : 'youtube', url: options['--url'] ?? '',
         requirements: options['--requirements'] ?? '', model: models.defaultModel,

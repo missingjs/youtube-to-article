@@ -1,6 +1,11 @@
 export type Health = { ok: true };
 export type ArticleStatus = 'generating' | 'complete' | 'failed';
 export type TranscriptSource = 'youtube' | 'sample';
+export type AccessPolicy = {
+  configured: boolean;
+  generationEnabled: boolean;
+  limits: { articlePerMinute: number; summaryPerMinute: number; articlesPerDay: number; summariesPerDay: number };
+};
 export type Section = { id: string; title: string; markdown: string };
 export type Summary = Record<'Who' | 'What' | 'When' | 'Where' | 'Why' | 'How', string>;
 export type Article = ArticleListItem & {

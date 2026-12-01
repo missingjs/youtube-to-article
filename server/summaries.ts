@@ -17,6 +17,7 @@ export async function summarizeSection(options: {
   db: D1Database; articleId: string; sectionId: string; generate: SummaryGenerator;
   waitUntil: (task: Promise<unknown>) => void; signal?: AbortSignal;
   timeoutMs?: number; pollMs?: number; log?: (entry: SummaryLog) => void;
+  beforeGenerate?: () => Promise<void>;
 }): Promise<Summary> {
   const start = Date.now();
   const deadlineAt = start + (options.timeoutMs ?? 90_000);
@@ -58,6 +59,8 @@ export async function summarizeSection(options: {
           const transcript = await store.getArticleTranscript(article.id);
           workSignal.throwIfAborted();
           if (!transcript?.trim()) throw new ServiceError('文章上下文不完整，请联系部署者。', 503);
+          await options.beforeGenerate?.();
+          workSignal.throwIfAborted();
           log('start');
           const value = await options.generate({ transcript, markdown: article.markdown, section, model: article.model }, workSignal);
           workSignal.throwIfAborted();
